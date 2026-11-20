@@ -11,7 +11,7 @@ return [
     'name' => 'mxApi',
     'name_lower' => 'mxapi',
     'name_short' => 'mxapi',
-    'version' => '2.1.0',
+    'version' => '2.1.1',
     'release' => 'pl',
     'php_version' => '8.1',
 
