@@ -74,6 +74,21 @@ foreach ($classes as $class) {
     }
 }
 
+// Колонки, появившиеся после первой установки: createObjectContainer
+// существующую таблицу не меняет.
+$tokenTable = $modx->getTableName(\MxApi\Model\MxApiToken::class);
+$stamp = $modx->query("SHOW COLUMNS FROM {$tokenTable} LIKE 'auth_stamp'");
+if ($stamp && !$stamp->fetch()) {
+    $manager->addField(\MxApi\Model\MxApiToken::class, 'auth_stamp');
+}
+
+// Счётчики лимитов и ключи повторов: таблицы без моделей xPDO.
+foreach (\MxApi\Core\Security\SqlGuardStore::createTableSql($modx->getOption('table_prefix')) as $sql) {
+    if ($modx->exec($sql) === false) {
+        $modx->log(modX::LOG_LEVEL_ERROR, '[mxapi] Не создана служебная таблица: ' . print_r($modx->errorInfo(), true));
+    }
+}
+
 $modx->log(modX::LOG_LEVEL_INFO, '[mxapi] Таблицы mxapi_client / mxapi_token / mxapi_log проверены.');
 
 return true;

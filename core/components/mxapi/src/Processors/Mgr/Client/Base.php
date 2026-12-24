@@ -2,6 +2,7 @@
 
 namespace MxApi\Processors\Mgr\Client;
 
+use MODX\Revolution\modContext;
 use MODX\Revolution\modUser;
 use MODX\Revolution\Processors\Processor;
 use MxApi\Core\Auth\ClientRecord;
@@ -14,15 +15,17 @@ use xPDO\Om\xPDOObject;
 /**
  * Общая часть процессоров клиентов интеграции.
  *
- * Право `save_user` выбрано не случайно: кто может править учётку, тот и так
- * может сменить ей пароль и выпустить токен грантом password. Отдельное
- * namespace-право дало бы иллюзию защиты и грабли с authority ролей, ничего
- * при этом не закрывая.
+ * Проверяются ДВА права, и оба обязательны: `mxapi_clients` — право пакета,
+ * управление клиентами это выпуск ключей доступа; `save_user` — ключ действует
+ * от имени выбранного пользователя.
  */
 abstract class Base extends Processor
 {
+    /** @var string Право пакета: управление клиентами = выпуск ключей доступа. */
+    public $permission = 'mxapi_clients';
+
     /** @var string Право менеджера: выдача кредов равносильна правке учётки. */
-    public $permission = 'save_user';
+    public $userPermission = 'save_user';
 
     /** @var array */
     public $languageTopics = ['mxapi:default'];
@@ -41,7 +44,8 @@ abstract class Base extends Processor
      */
     public function initialize()
     {
-        if (!$this->modx->hasPermission($this->permission)) {
+        if (!$this->modx->hasPermission($this->permission)
+            || !$this->modx->hasPermission($this->userPermission)) {
             return $this->modx->lexicon('access_denied');
         }
 
@@ -72,6 +76,11 @@ abstract class Base extends Processor
         $user = $this->modx->getObject(modUser::class, ['id' => $userId]);
         if (!$user) {
             return $this->modx->lexicon('mxapi_client_err_user_nf');
+        }
+
+        // Учётными данными пользователя sudo распоряжается только sudo.
+        if ($user->get('sudo') && !$this->modx->user->get('sudo')) {
+            return $this->modx->lexicon('access_denied');
         }
 
         $this->user = $user;
@@ -183,7 +192,7 @@ abstract class Base extends Processor
             if (!isset($allowed[$scope])) {
                 // Не различаем «нет такого scope» и «пользователю не положено»:
                 // и то и другое означает, что выдавать его нельзя.
-                $error = $this->modx->lexicon('mxapi_client_err_scope_na', ['scope' => $scope]);
+                $error = $this->modx->lexicon('mxapi_client_err_scope_na', ['scope' => $this->escape($scope)]);
 
                 return null;
             }
@@ -268,11 +277,15 @@ abstract class Base extends Processor
         $row['token_ttl'] = (int)$client->get('token_ttl');
         // Сколько живых токенов сейчас выдано: администратору важно понимать,
         // что отключение клиента прямо сейчас кого-то отрежет.
-        $row['tokens_active'] = $this->modx->getCount(MxApiToken::class, [
+        $row['tokens_active'] = $this->modx->getCount(MxApiToken::class, $this->liveTokenCriteria([
             'client_id' => (int)$client->get('id'),
-            'revokedon' => 0,
-            'expireson:>' => time(),
-        ]);
+        ]));
+
+        $row['contexts'] = $this->listValue($client->get('contexts'));
+        $row['contexts_text'] = implode(', ', $row['contexts']);
+        $row['allowed_ips'] = $this->listValue($client->get('allowed_ips'));
+        $row['allowed_ips_text'] = implode(', ', $row['allowed_ips']);
+        $row['rate_limit'] = (int)$client->get('rate_limit');
 
         unset($row['secret_hash']);
 
@@ -280,19 +293,15 @@ abstract class Base extends Processor
     }
 
     /**
-     * Отзыв живых токенов клиента: перевыпуск секрета сам по себе их не гасит,
-     * а при компрометации нужно именно это.
+     * Отзыв неотозванных токенов по условию.
      *
-     * @param int $clientId
+     * @param array $criteria
      * @return int Сколько токенов отозвано.
      */
-    protected function revokeTokens($clientId)
+    protected function revokeTokens(array $criteria)
     {
         $now = time();
-        $tokens = $this->modx->getCollection(MxApiToken::class, [
-            'client_id' => (int)$clientId,
-            'revokedon' => 0,
-        ]);
+        $tokens = $this->modx->getCollection(MxApiToken::class, $criteria + ['revokedon' => 0]);
 
         $count = 0;
         foreach ($tokens as $token) {
@@ -303,5 +312,120 @@ abstract class Base extends Processor
         }
 
         return $count;
+    }
+
+    /**
+     * Условие «токен действует»: не отозван и не истёк. Ноль в expireson —
+     * бессрочный токен, он тоже действует.
+     *
+     * @param array $criteria
+     * @return array
+     */
+    protected function liveTokenCriteria(array $criteria)
+    {
+        $criteria['revokedon'] = 0;
+        $criteria[] = ['expireson' => 0, 'OR:expireson:>' => time()];
+
+        return $criteria;
+    }
+
+    /**
+     * Ограничения клиента из запроса: адреса, контексты, частота.
+     * Возвращаются только присланные поля; null — ошибка проверки.
+     *
+     * @param string $error
+     * @return array|null
+     */
+    protected function parseRestrictions(&$error)
+    {
+        $error = '';
+        $data = [];
+
+        if ($this->getProperty('allowed_ips', null) !== null) {
+            $data['allowed_ips'] = $this->listValue($this->getProperty('allowed_ips'));
+            foreach ($data['allowed_ips'] as $ip) {
+                if (!$this->isAddress($ip)) {
+                    $error = $this->modx->lexicon('mxapi_client_err_ip', ['ip' => $this->escape($ip)]);
+
+                    return null;
+                }
+            }
+            // Поле строковое: список хранится через запятую.
+            $data['allowed_ips'] = implode(',', $data['allowed_ips']);
+        }
+
+        if ($this->getProperty('contexts', null) !== null) {
+            $data['contexts'] = $this->listValue($this->getProperty('contexts'));
+            foreach ($data['contexts'] as $key) {
+                if ($key !== '*' && !$this->modx->getCount(modContext::class, ['key' => $key])) {
+                    $error = $this->modx->lexicon('mxapi_client_err_context', ['context' => $this->escape($key)]);
+
+                    return null;
+                }
+            }
+        }
+
+        if ($this->getProperty('rate_limit', null) !== null) {
+            $raw = trim((string)$this->getProperty('rate_limit'));
+            if ($raw !== '' && !ctype_digit($raw)) {
+                $error = $this->modx->lexicon('mxapi_client_err_rate');
+
+                return null;
+            }
+            $data['rate_limit'] = (int)$raw;
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param string $value Адрес либо подсеть CIDR.
+     * @return bool
+     */
+    private function isAddress($value)
+    {
+        $parts = explode('/', $value, 2);
+        if (!filter_var($parts[0], FILTER_VALIDATE_IP)) {
+            return false;
+        }
+
+        return !isset($parts[1])
+            || (ctype_digit($parts[1]) && (int)$parts[1] <= (strpos($parts[0], ':') === false ? 32 : 128));
+    }
+
+    /**
+     * Список из JSON, массива либо строки через запятую или перевод строки.
+     *
+     * @param mixed $raw
+     * @return string[]
+     */
+    protected function listValue($raw)
+    {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : preg_split('/[\s,;]+/', trim($raw));
+        }
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $list = [];
+        foreach ($raw as $value) {
+            $value = is_scalar($value) ? trim((string)$value) : '';
+            if ($value !== '' && !in_array($value, $list, true)) {
+                $list[] = $value;
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * @param string $value
+     * @return string
+     */
+    protected function escape($value)
+    {
+        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
     }
 }

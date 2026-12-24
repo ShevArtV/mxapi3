@@ -5,6 +5,8 @@ import { ClientApi, config, errorMessage, listOf } from '../api/connector.js';
 import { t } from '../utils/i18n.js';
 import ClientDialog from '../components/ClientDialog.vue';
 import SecretDialog from '../components/SecretDialog.vue';
+import RegenerateDialog from '../components/RegenerateDialog.vue';
+import TokenList from '../components/TokenList.vue';
 
 const userId = config().user_id;
 
@@ -18,6 +20,9 @@ const busyId = ref(0);
 const dialogVisible = ref(false);
 const dialogClient = ref(null);
 const secret = ref(null);
+const regenerateClient = ref(null);
+// Смена ключа перечитывает таблицу токенов после действий с клиентами.
+const tokensKey = ref(0);
 
 const toast = useToast();
 const confirm = useConfirm();
@@ -31,6 +36,7 @@ async function load() {
     error.value = errorMessage(e, t('mxapi_client_err_load'));
   } finally {
     loading.value = false;
+    tokensKey.value += 1;
   }
 }
 
@@ -90,27 +96,19 @@ function askRemove(event, client) {
   });
 }
 
-function askRegenerate(event, client) {
-  confirm.require({
-    target: event.currentTarget,
-    message: t('mxapi_client_regenerate_confirm'),
-    acceptLabel: t('mxapi_client_regenerate_short'),
-    rejectLabel: t('mxapi_cancel'),
-    accept: async () => {
-      busyId.value = client.id;
-      try {
-        // Плановая ротация секрета не гасит выданные токены — отзыв идёт
-        // отдельным действием, чтобы не ронять работающую интеграцию.
-        const res = await ClientApi.regenerate(userId, client.id, false);
-        secret.value = res.object || res;
-        await load();
-      } catch (e) {
-        toast.add({ severity: 'error', summary: errorMessage(e, t('mxapi_client_err_save')), life: 5000 });
-      } finally {
-        busyId.value = 0;
-      }
-    },
-  });
+async function regenerate(revokeTokens) {
+  const client = regenerateClient.value;
+  regenerateClient.value = null;
+  busyId.value = client.id;
+  try {
+    const res = await ClientApi.regenerate(userId, client.id, revokeTokens);
+    secret.value = res.object || res;
+    await load();
+  } catch (e) {
+    toast.add({ severity: 'error', summary: errorMessage(e, t('mxapi_client_err_save')), life: 5000 });
+  } finally {
+    busyId.value = 0;
+  }
 }
 
 function ttlLabel(client) {
@@ -182,7 +180,7 @@ onMounted(load);
                 :disabled="busyId === data.id"
                 :aria-label="t('mxapi_client_regenerate')"
                 :title="t('mxapi_client_regenerate')"
-                @click="askRegenerate($event, data)"
+                @click="regenerateClient = data"
               />
               <Button
                 :icon="data.active ? 'pi pi-pause' : 'pi pi-play'"
@@ -207,6 +205,10 @@ onMounted(load);
         </Column>
       </DataTable>
     </div>
+
+    <TokenList :key="tokensKey" :user-id="userId" @revoked="load" />
+
+    <RegenerateDialog :client="regenerateClient" @close="regenerateClient = null" @confirm="regenerate" />
 
     <ClientDialog
       v-model:visible="dialogVisible"

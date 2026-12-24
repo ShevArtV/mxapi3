@@ -18,7 +18,7 @@ use MxApi\Processors\Mgr\KernelFactory;
 class GetList extends Processor
 {
     /** @var string Право менеджера: каталог доступен тем, кто и так видит настройки. */
-    public $permission = 'settings';
+    public $permission = 'mxapi_view';
 
     /** @var array */
     public $languageTopics = ['mxapi:default'];

@@ -14,7 +14,7 @@ use MxApi\Processors\Mgr\KernelFactory;
 class Get extends Processor
 {
     /** @var string */
-    public $permission = 'settings';
+    public $permission = 'mxapi_view';
 
     /** @var array */
     public $languageTopics = ['mxapi:default'];

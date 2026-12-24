@@ -25,9 +25,8 @@ if ($action !== 'security/user/update') {
     return;
 }
 
-// Право то же, что и на саму правку учётки: кто может сменить пользователю
-// пароль, тот и так может выпустить токен от его имени.
-if (!$modx->hasPermission('save_user')) {
+// Те же права, что в процессорах вкладки.
+if (!$modx->hasPermission('mxapi_clients') || !$modx->hasPermission('save_user')) {
     return;
 }
 

@@ -14,6 +14,6 @@ return [
         'namespace' => 'mxapi',
         'icon' => '<i class="icon-exchange icon icon-large"></i>',
         'menuindex' => 0,
-        'permissions' => '',
+        'permissions' => 'mxapi_view',
     ],
 ];

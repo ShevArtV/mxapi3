@@ -30,12 +30,17 @@ class Create extends Base
             return $this->failure($error);
         }
 
+        $restrictions = $this->parseRestrictions($error);
+        if ($restrictions === null) {
+            return $this->failure($error);
+        }
+
         $secret = ClientSecret::generateSecret();
         $now = time();
 
         /** @var MxApiClient $client */
         $client = $this->modx->newObject(MxApiClient::class);
-        $client->fromArray([
+        $client->fromArray($restrictions + [
             'name' => $name,
             'client_key' => ClientSecret::generateKey(),
             'secret_hash' => ClientSecret::hash($secret),

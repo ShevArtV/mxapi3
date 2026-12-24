@@ -41,7 +41,7 @@ class MxapiindexManagerController extends modExtraManagerController
 
     public function checkPermissions()
     {
-        return $this->modx->hasPermission('settings');
+        return $this->modx->hasPermission('mxapi_view');
     }
 
     public function getPageTitle()

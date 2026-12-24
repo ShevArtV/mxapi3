@@ -5,10 +5,8 @@ namespace MxApi\Processors\Mgr\Client;
 /**
  * Правка клиента: название, набор scope, TTL, активность.
  *
- * Секрет здесь не меняется — для этого есть перевыпуск. Смена набора scope
- * действует на новые токены; уже выданные несут тот набор, с которым выпущены,
- * поэтому сузить доступ работающей интеграции одной правкой нельзя — нужен
- * отзыв токенов.
+ * Секрет здесь не меняется — для этого есть перевыпуск. Сужение набора scope
+ * действует и на уже выданные токены.
  */
 class Update extends Base
 {
@@ -49,7 +47,12 @@ class Update extends Base
             $data['active'] = (bool)$this->getProperty('active');
         }
 
-        $client->fromArray($data);
+        $restrictions = $this->parseRestrictions($error);
+        if ($restrictions === null) {
+            return $this->failure($error);
+        }
+
+        $client->fromArray($data + $restrictions);
         if (!$client->save()) {
             return $this->failure($this->modx->lexicon('mxapi_client_err_save'));
         }

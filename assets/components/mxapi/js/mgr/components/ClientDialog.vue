@@ -21,6 +21,9 @@ const TTL_MIN = 60;
 const name = ref('');
 const ttlMode = ref(TTL_SITE);
 const ttlSeconds = ref('3600');
+const contexts = ref('');
+const allowedIps = ref('');
+const rateLimit = ref('0');
 const selected = ref([]);
 const groups = ref([]);
 const totalScopes = ref(0);
@@ -78,6 +81,9 @@ function reset() {
   touched.value = false;
   if (props.client) {
     name.value = props.client.name || '';
+    contexts.value = (props.client.contexts || []).join(', ');
+    allowedIps.value = (props.client.allowed_ips || []).join(', ');
+    rateLimit.value = String(props.client.rate_limit || 0);
     selected.value = [...(props.client.scopes || [])];
     const ttl = Number(props.client.token_ttl || 0);
     if (ttl === TTL_NEVER) {
@@ -90,6 +96,9 @@ function reset() {
     }
   } else {
     name.value = '';
+    contexts.value = '';
+    allowedIps.value = '';
+    rateLimit.value = '0';
     selected.value = [];
     ttlMode.value = TTL_SITE;
     ttlSeconds.value = '3600';
@@ -125,6 +134,10 @@ function toggleGroup(group) {
   }
 }
 
+function toList(value) {
+  return value.split(/[\s,;]+/).filter(Boolean);
+}
+
 function ttlValue() {
   if (ttlMode.value === TTL_NEVER) return TTL_NEVER;
   if (ttlMode.value === TTL_CUSTOM) return parseInt(ttlSeconds.value, 10) || 0;
@@ -138,7 +151,14 @@ async function save() {
   error.value = '';
   saving.value = true;
   try {
-    const payload = { name: name.value.trim(), scopes: selected.value, token_ttl: ttlValue() };
+    const payload = {
+      name: name.value.trim(),
+      scopes: selected.value,
+      token_ttl: ttlValue(),
+      contexts: toList(contexts.value),
+      allowed_ips: toList(allowedIps.value),
+      rate_limit: rateLimit.value.trim() || '0',
+    };
     const res = isEdit.value
       ? await ClientApi.update(props.userId, props.client.id, payload)
       : await ClientApi.create(props.userId, payload);
@@ -202,6 +222,24 @@ async function save() {
       <Message v-if="ttlMode === -1" severity="warn" :closable="false" class="mxapi-mt">
         {{ t('mxapi_client_ttl_never_warning') }}
       </Message>
+    </div>
+
+    <div class="mxapi-field">
+      <label for="mxapi-client-contexts">{{ t('mxapi_client_contexts') }}</label>
+      <InputText id="mxapi-client-contexts" v-model="contexts" class="mxapi-w-full" />
+      <small class="mxapi-muted">{{ t('mxapi_client_contexts_empty') }}</small>
+    </div>
+
+    <div class="mxapi-field">
+      <label for="mxapi-client-ips">{{ t('mxapi_client_allowed_ips') }}</label>
+      <InputText id="mxapi-client-ips" v-model="allowedIps" class="mxapi-w-full" />
+      <small class="mxapi-muted">{{ t('mxapi_client_allowed_ips_empty') }}</small>
+    </div>
+
+    <div class="mxapi-field">
+      <label for="mxapi-client-rate">{{ t('mxapi_client_rate_limit') }}</label>
+      <InputText id="mxapi-client-rate" v-model="rateLimit" class="mxapi-w-full" inputmode="numeric" />
+      <small class="mxapi-muted">{{ t('mxapi_client_rate_limit_empty') }}</small>
     </div>
 
     <fieldset class="mxapi-field mxapi-fieldset">

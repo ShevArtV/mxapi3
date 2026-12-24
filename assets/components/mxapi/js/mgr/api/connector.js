@@ -53,6 +53,15 @@ export const CatalogApi = {
   openapi: () => post(P + 'OpenApi\\Get'),
 };
 
+// Ограничения клиента: уходят только заданные поля, списки — JSON-строкой.
+function restrictions(data) {
+  const params = {};
+  if (data.contexts !== undefined) params.contexts = JSON.stringify(data.contexts);
+  if (data.allowed_ips !== undefined) params.allowed_ips = JSON.stringify(data.allowed_ips);
+  if (data.rate_limit !== undefined) params.rate_limit = data.rate_limit;
+  return params;
+}
+
 // Клиенты интеграции — вкладка на странице правки пользователя. Массив scopes
 // уходит JSON-строкой: useApi раскладывает массивы в FormData поэлементно, а
 // процессор всё равно принимает JSON (parseScopes).
@@ -65,6 +74,7 @@ export const ClientApi = {
       name: data.name,
       scopes: JSON.stringify(data.scopes || []),
       token_ttl: data.token_ttl ?? 0,
+      ...restrictions(data),
     }),
   update: (userId, id, data) => {
     const params = { user_id: userId, id };
@@ -72,11 +82,20 @@ export const ClientApi = {
     if (data.scopes !== undefined) params.scopes = JSON.stringify(data.scopes || []);
     if (data.token_ttl !== undefined) params.token_ttl = data.token_ttl;
     if (data.active !== undefined) params.active = data.active ? 1 : 0;
+    Object.assign(params, restrictions(data));
     return post(P + 'Client\\Update', params);
   },
   remove: (userId, id) => post(P + 'Client\\Remove', { user_id: userId, id }),
-  regenerate: (userId, id, revokeTokens = false) =>
+  regenerate: (userId, id, revokeTokens = true) =>
     post(P + 'Client\\Regenerate', { user_id: userId, id, revoke_tokens: revokeTokens ? 1 : 0 }),
+};
+
+// Действующие токены пользователя: и клиентские, и выданные по паролю.
+export const TokenApi = {
+  getList: (userId, start = 0, limit = 20) =>
+    post(P + 'Token\\GetList', { user_id: userId, start, limit }),
+  revoke: (userId, id) => post(P + 'Token\\Revoke', { user_id: userId, id }),
+  revokeAll: (userId) => post(P + 'Token\\Revoke', { user_id: userId, all: 1 }),
 };
 
 export const config = cfg;
