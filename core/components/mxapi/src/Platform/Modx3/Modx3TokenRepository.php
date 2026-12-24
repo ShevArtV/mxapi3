@@ -50,6 +50,7 @@ class Modx3TokenRepository implements TokenRepositoryInterface
             'revokedon' => 0,
             'user_agent' => isset($data['user_agent']) ? (string)$data['user_agent'] : '',
             'ip' => isset($data['ip']) ? (string)$data['ip'] : '',
+            'auth_stamp' => isset($data['auth_stamp']) ? (string)$data['auth_stamp'] : '',
         ], '', true, true);
 
         if (!$token->save()) {

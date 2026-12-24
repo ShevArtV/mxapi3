@@ -28,6 +28,7 @@ class MxApiToken extends \MxApi\Model\MxApiToken
             'revokedon' => 0,
             'user_agent' => '',
             'ip' => '',
+            'auth_stamp' => '',
         ),
         'fieldMeta' => 
         array (
@@ -124,6 +125,14 @@ class MxApiToken extends \MxApi\Model\MxApiToken
             array (
                 'dbtype' => 'varchar',
                 'precision' => '45',
+                'phptype' => 'string',
+                'null' => false,
+                'default' => '',
+            ),
+            'auth_stamp' => 
+            array (
+                'dbtype' => 'char',
+                'precision' => '64',
                 'phptype' => 'string',
                 'null' => false,
                 'default' => '',
