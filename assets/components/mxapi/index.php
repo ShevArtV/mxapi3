@@ -50,7 +50,8 @@ $config = $kernel->getConfig();
 
 $request = \MxApi\Core\Http\Request::fromGlobals(
     $config->get('route_prefix'),
-    $config->getList('trusted_proxies')
+    $config->getList('trusted_proxies'),
+    $config->getBool('allow_route_param')
 );
 
 $kernel->handle($request)->send();

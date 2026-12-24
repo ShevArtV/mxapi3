@@ -58,7 +58,7 @@ if ($transport->xpdo) {
                     $groupId = (int)$group->get('id');
                 } else {
                     // Нестандартный сайт: без группы шаблон не сохранить, а
-                    // политика в группе Admin хотя бы существует и выдаётся.
+                    // политика в группе Administrator хотя бы существует и выдаётся.
                     $groupId = 1;
                     $modx->log(modX::LOG_LEVEL_WARN, '[mxapi] Нет группы шаблонов ' . $groupName . ': шаблон ' . $name . ' остаётся в группе с id 1, в окне выдачи прав политика может быть не видна.');
                 }
@@ -121,7 +121,7 @@ if ($transport->xpdo) {
             );
             $managerTemplateId = $ensureTemplate(
                 'mxapiManagerTemplate',
-                'Admin',
+                'Administrator',
                 'Права админки mxApi (политики выдаются на контекст mgr)',
                 $mgrPermissions
             );
